@@ -1,0 +1,57 @@
+name: 📰 Daily AI News
+
+on:
+  schedule:
+    # 每天早上 8 点自动运行
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  fetch-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+
+      - name: Fetch AI News
+        env:
+          EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
+        run: |
+          python fetch_news.py
+
+      - name: Commit and push news
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "📰 Update daily AI news $(date +'%Y-%m-%d')"
+          file_pattern: "news/*.md"
+
+      - name: Create GitHub Issue
+        uses: actions/github-script@v7
+        if: github.event_name == 'schedule'
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const newsDir = path.join(process.cwd(), 'news');
+            const files = fs.readdirSync(newsDir).filter(f => f.endsWith('.md')).sort().reverse();
+            if (files.length > 0) {
+              const latest = fs.readFileSync(path.join(newsDir, files[0]), 'utf8');
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: `📰 Daily AI News - ${new Date().toISOString().split('T')[0]}`,
+                body: latest
+              });
+            }
